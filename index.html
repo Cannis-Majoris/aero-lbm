@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>AERO-LBM // 2D D2Q9 Wind Tunnel Simulator</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230B0B0B'/%3E%3Crect x='1' y='1' width='14' height='14' fill='none' stroke='%23262626'/%3E%3Ccircle cx='6' cy='8' r='2.5' fill='%233A3A3A' stroke='%23EAEAEA' stroke-width='0.8'/%3E%3Cpath d='M9 5.5c2 0 3 1 5 1M9 10.5c2 0 3-1 5-1' fill='none' stroke='%23D99B26' stroke-width='1'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar" role="banner">
+    <div class="brand">
+      <svg class="brand-mark" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="5.5" cy="8" r="2.6" fill="#3A3A3A" stroke="#EAEAEA" stroke-width="1"></circle>
+        <line x1="1" y1="8" x2="2.6" y2="8" stroke="#D99B26" stroke-width="1"></line>
+        <path d="M9 5.2 L15 6.4 M9 10.8 L15 9.6" fill="none" stroke="#8A8A8A" stroke-width="1"></path>
+      </svg>
+      <span class="brand-title">AERO-LBM</span>
+      <span class="brand-sub">D2Q9 BGK</span>
+    </div>
+
+    <div class="metrics" aria-label="Live aerodynamic metrics">
+      <div class="metric">
+        <span class="metric-label">RE</span>
+        <span class="metric-value mono" id="stat-re">154</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">CD</span>
+        <span class="metric-value mono neg" id="stat-cd">0.000</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">CL</span>
+        <span class="metric-value mono pos" id="stat-cl">0.000</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">TAU</span>
+        <span class="metric-value mono" id="stat-tau">0.539</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">STEP</span>
+        <span class="metric-value mono" id="stat-step">0</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">FPS</span>
+        <span class="metric-value mono" id="stat-fps">0</span>
+      </div>
+      <div class="guard-badge mono" id="guard-badge" hidden>GUARD RESET</div>
+    </div>
+
+    <div class="topbar-controls">
+      <div class="seg-group" role="group" aria-label="Grid resolution">
+        <button type="button" class="btn seg active" id="grid-240" data-grid="240x100">240x100</button>
+        <button type="button" class="btn seg" id="grid-320" data-grid="320x130">320x130</button>
+      </div>
+      <button type="button" class="btn primary" id="btn-pause" aria-pressed="false">PAUSE</button>
+      <button type="button" class="btn" id="btn-step">STEP</button>
+      <button type="button" class="btn" id="btn-clear">CLEAR</button>
+      <button type="button" class="btn warn" id="btn-reset">RESET</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="viewport-col" aria-label="Wind tunnel and telemetry">
+      <article class="panel tunnel-panel">
+        <div class="panel-header">
+          <div class="panel-title-group">
+            <span class="panel-title">WIND TUNNEL</span>
+            <span class="panel-tag mono" id="tunnel-mode-label">VORTICITY</span>
+            <span class="panel-tag mono muted" id="tunnel-grid-label">240x100</span>
+          </div>
+          <div class="legend">
+            <span class="legend-tick mono" id="legend-min">-0.025</span>
+            <canvas id="legend-canvas" width="96" height="8" aria-label="Field color scale"></canvas>
+            <span class="legend-tick mono" id="legend-max">+0.025</span>
+          </div>
+        </div>
+        <div class="canvas-stage">
+          <canvas id="tunnel-canvas" aria-label="2D Lattice-Boltzmann flow field"></canvas>
+        </div>
+      </article>
+
+      <article class="panel telemetry-panel">
+        <div class="panel-header">
+          <div class="panel-title-group">
+            <span class="panel-title">FORCE COEFFICIENTS</span>
+            <span class="panel-tag mono muted">MOMENTUM EXCHANGE</span>
+          </div>
+          <div class="osc-readouts mono">
+            <span class="osc-item"><span class="swatch pos-bg"></span>CL <strong id="osc-cl">0.000</strong></span>
+            <span class="osc-item"><span class="swatch neg-bg"></span>CD <strong id="osc-cd">0.000</strong></span>
+          </div>
+        </div>
+        <div class="canvas-stage">
+          <canvas id="telemetry-canvas" aria-label="Lift and drag coefficient time series"></canvas>
+        </div>
+      </article>
+    </section>
+
+    <aside class="control-rail" aria-label="Simulation controls">
+      <section class="rail-section">
+        <div class="section-head">
+          <h2 class="section-title">FIELD MODE</h2>
+        </div>
+        <div class="btn-grid-2" role="group" aria-label="Visualization mode">
+          <button type="button" class="btn active" data-mode="vorticity">VORTICITY</button>
+          <button type="button" class="btn" data-mode="velocity">VELOCITY |u|</button>
+          <button type="button" class="btn" data-mode="pressure">PRESSURE dp</button>
+          <button type="button" class="btn" data-mode="tracers">TRACERS</button>
+        </div>
+      </section>
+
+      <section class="rail-section">
+        <div class="section-head">
+          <h2 class="section-title">OBSTACLE PRESET</h2>
+        </div>
+        <div class="btn-grid-2 preset-grid" role="group" aria-label="Obstacle geometry presets">
+          <button type="button" class="btn active" data-preset="cylinder">CYLINDER</button>
+          <button type="button" class="btn" data-preset="naca2412">NACA 2412</button>
+          <button type="button" class="btn" data-preset="naca0012">NACA 0012</button>
+          <button type="button" class="btn" data-preset="plate">FLAT PLATE</button>
+          <button type="button" class="btn span-2" data-preset="venturi">VENTURI NOZZLE</button>
+        </div>
+      </section>
+
+      <section class="rail-section">
+        <div class="section-head">
+          <h2 class="section-title">TOOL / BRUSH</h2>
+          <span class="hint mono" id="tool-hint">RMB: ERASE</span>
+        </div>
+        <div class="btn-grid-3" role="group" aria-label="Canvas interaction tool">
+          <button type="button" class="btn active" data-tool="probe">PROBE</button>
+          <button type="button" class="btn" data-tool="draw">DRAW</button>
+          <button type="button" class="btn" data-tool="erase">ERASE</button>
+        </div>
+        <div class="control-row compact-top">
+          <div class="control-label-row">
+            <label for="slider-brush">BRUSH RADIUS</label>
+            <span class="control-value mono" id="val-brush">4 px</span>
+          </div>
+          <input type="range" id="slider-brush" min="1" max="12" step="1" value="4">
+        </div>
+      </section>
+
+      <section class="rail-section">
+        <div class="section-head">
+          <h2 class="section-title">FLOW PARAMETERS</h2>
+        </div>
+
+        <div class="control-row">
+          <div class="control-label-row">
+            <label for="slider-u0">INLET VELOCITY (u0)</label>
+            <span class="control-value mono" id="val-u0">0.100</span>
+          </div>
+          <input type="range" id="slider-u0" min="0.02" max="0.14" step="0.002" value="0.100">
+        </div>
+
+        <div class="control-row">
+          <div class="control-label-row">
+            <label for="slider-nu">VISCOSITY (nu)</label>
+            <span class="control-value mono" id="val-nu">0.0130</span>
+          </div>
+          <input type="range" id="slider-nu" min="0.0117" max="0.0800" step="0.0005" value="0.0130">
+        </div>
+
+        <div class="control-row" id="aoa-row">
+          <div class="control-label-row">
+            <label for="slider-aoa">ANGLE OF ATTACK</label>
+            <span class="control-value mono" id="val-aoa">+0 deg</span>
+          </div>
+          <input type="range" id="slider-aoa" min="-20" max="20" step="1" value="0" disabled>
+        </div>
+
+        <div class="control-row">
+          <div class="control-label-row">
+            <label for="slider-substeps">SUBSTEPS / FRAME</label>
+            <span class="control-value mono" id="val-substeps">10</span>
+          </div>
+          <input type="range" id="slider-substeps" min="1" max="24" step="1" value="10">
+        </div>
+      </section>
+
+      <section class="rail-section probe-section">
+        <div class="section-head">
+          <h2 class="section-title">CURSOR PROBE</h2>
+          <span class="hint mono" id="probe-state">IDLE</span>
+        </div>
+        <div class="probe-grid mono">
+          <div class="probe-cell">
+            <span class="probe-k">X</span>
+            <span class="probe-v" id="probe-x">--</span>
+          </div>
+          <div class="probe-cell">
+            <span class="probe-k">Y</span>
+            <span class="probe-v" id="probe-y">--</span>
+          </div>
+          <div class="probe-cell">
+            <span class="probe-k">u_x</span>
+            <span class="probe-v" id="probe-ux">--</span>
+          </div>
+          <div class="probe-cell">
+            <span class="probe-k">u_y</span>
+            <span class="probe-v" id="probe-uy">--</span>
+          </div>
+          <div class="probe-cell">
+            <span class="probe-k">|u|</span>
+            <span class="probe-v amber" id="probe-umag">--</span>
+          </div>
+          <div class="probe-cell">
+            <span class="probe-k">OMEGA</span>
+            <span class="probe-v" id="probe-vort">--</span>
+          </div>
+          <div class="probe-cell span-2">
+            <span class="probe-k">PRESSURE (dp)</span>
+            <span class="probe-v" id="probe-dp">--</span>
+          </div>
+        </div>
+      </section>
+
+      <footer class="rail-footer mono">
+        <span>SPACE: RUN/PAUSE</span>
+        <span>S: STEP</span>
+        <span>R: RESET</span>
+      </footer>
+    </aside>
+  </main>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

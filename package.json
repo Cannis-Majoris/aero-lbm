@@ -1,0 +1,10 @@
+{
+  "name": "aero-lbm",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "description": "Real-Time 2D Lattice-Boltzmann Wind Tunnel Simulator",
+  "scripts": {
+    "test": "node --test tests/lbmSolver.test.js"
+  }
+}
