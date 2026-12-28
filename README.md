@@ -2,7 +2,7 @@
 
 Real-time 2D Lattice-Boltzmann (D2Q9 BGK) wind tunnel simulator built with zero frameworks, zero bundlers, and zero external dependencies. Designed as a crisp, offline-capable scientific instrument for desktop browsers and dual-core laptops.
 
-**Live Demo:** [https://halifaabdourahmane93-wq.github.io/aero-lbm/](https://halifaabdourahmane93-wq.github.io/aero-lbm/)
+**Live Demo:** [https://cannis-majoris.github.io/aero-lbm/](https://cannis-majoris.github.io/aero-lbm/)
 
 ## Features
 
